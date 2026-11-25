@@ -1,13 +1,22 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import Seo from "../components/seo/Seo";
 import SiteFooter from "../components/layout/SiteFooter";
 import SiteHeader from "../components/layout/SiteHeader";
+import { endHydration } from "../lib/hydration";
 
 /** Shared frame for every public page: skip link, header, content, footer. */
 export default function PublicLayout() {
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const previousPath = useRef(pathname);
+
+  // The first render has been committed, so hydration (if any) is over.
+  // Child effects run before this one, and components read the flag while
+  // rendering, so anything that mounts later behaves as a normal client render.
+  useEffect(() => {
+    endHydration();
+  }, []);
 
   // On navigation: return to the top and move focus to the page content so
   // keyboard and screen reader users start at the new page, not the old link.
@@ -26,6 +35,7 @@ export default function PublicLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <Seo />
       <a
         href="#main-content"
         onClick={skipToContent}

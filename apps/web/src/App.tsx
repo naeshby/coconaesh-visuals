@@ -2,11 +2,17 @@ import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import PlaceholderPage from "./components/ui/PlaceholderPage";
 import PublicLayout from "./layouts/PublicLayout";
+import AboutPage from "./pages/AboutPage";
+import BookingPage from "./pages/BookingPage";
+import ContactPage from "./pages/ContactPage";
 import HomePage from "./pages/HomePage";
 import NotFoundPage from "./pages/NotFoundPage";
+import PrivacyPage from "./pages/PrivacyPage";
+import ServicesPage from "./pages/ServicesPage";
+import TermsPage from "./pages/TermsPage";
 
-// Development-only tools. The DEV check lets Vite drop these (and their lazy
-// chunks) from production builds, so /dev/* does not exist in production.
+// Development-only tools. The DEV check hides these routes in production, and
+// the excludeDevPages plugin in vite.config.ts stops their code from shipping.
 const DevStatusPage = import.meta.env.DEV
   ? lazy(() => import("./pages/dev/DevStatusPage"))
   : null;
@@ -19,17 +25,14 @@ export default function App() {
     <Routes>
       <Route element={<PublicLayout />}>
         <Route index element={<HomePage />} />
+        <Route path="about" element={<AboutPage />} />
+        <Route path="services" element={<ServicesPage />} />
+        <Route path="booking" element={<BookingPage />} />
+        <Route path="contact" element={<ContactPage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
+        <Route path="terms" element={<TermsPage />} />
 
         {/* DEVELOPMENT PLACEHOLDERS: each is replaced by its real page later. */}
-        <Route
-          path="about"
-          element={
-            <PlaceholderPage
-              title="About"
-              planned="Photographer introduction, personal story, photography philosophy, creative approach, professional experience, selected photographs and a booking call to action. Editable from the admin dashboard."
-            />
-          }
-        />
         <Route
           path="portfolio"
           element={
@@ -40,56 +43,11 @@ export default function App() {
           }
         />
         <Route
-          path="services"
-          element={
-            <PlaceholderPage
-              title="Services"
-              planned="Configurable photography services, descriptions and packages, with prices managed from the admin dashboard."
-            />
-          }
-        />
-        <Route
           path="testimonials"
           element={
             <PlaceholderPage
               title="Testimonials"
               planned="Client testimonials approved and published by the administrator."
-            />
-          }
-        />
-        <Route
-          path="booking"
-          element={
-            <PlaceholderPage
-              title="Booking"
-              planned="Service and package selection, date availability and booking requests. Built in Phase 4; every request needs administrator approval."
-            />
-          }
-        />
-        <Route
-          path="contact"
-          element={
-            <PlaceholderPage
-              title="Contact"
-              planned="An enquiry form and contact details managed from the admin dashboard."
-            />
-          }
-        />
-        <Route
-          path="privacy"
-          element={
-            <PlaceholderPage
-              title="Privacy policy"
-              planned="The privacy policy, written for the business's Indian operating environment."
-            />
-          }
-        />
-        <Route
-          path="terms"
-          element={
-            <PlaceholderPage
-              title="Terms and conditions"
-              planned="The terms and conditions of service."
             />
           }
         />

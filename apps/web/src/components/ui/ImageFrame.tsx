@@ -1,4 +1,6 @@
+import { LazyMotion, domAnimation, m } from "motion/react";
 import { cn } from "../../lib/cn";
+import { useRevealMode } from "../../lib/useRevealMode";
 
 type Aspect = "portrait" | "landscape" | "square" | "wide";
 
@@ -10,6 +12,9 @@ const aspectClasses: Record<Aspect, string> = {
   wide: "aspect-[16/9]",
 };
 
+// Matches --ease-editorial in index.css.
+const ease = [0.22, 1, 0.36, 1] as const;
+
 interface ImageFrameProps {
   /** Image URL. When omitted, a labelled empty frame is shown. */
   src?: string;
@@ -19,6 +24,10 @@ interface ImageFrameProps {
   caption?: string;
   /** Above-the-fold images should load eagerly. */
   priority?: boolean;
+  /** Reveal the frame with a curtain wipe when it scrolls into view. */
+  reveal?: boolean;
+  /** Seconds to wait before the reveal starts. */
+  revealDelay?: number;
   className?: string;
 }
 
@@ -29,30 +38,48 @@ export default function ImageFrame({
   aspect = "landscape",
   caption,
   priority = false,
+  reveal = false,
+  revealDelay = 0,
   className,
 }: ImageFrameProps) {
+  const { ref, animate } = useRevealMode<HTMLDivElement>(reveal);
+
+  const frameClass = cn("overflow-hidden bg-cream-deep", aspectClasses[aspect]);
+
+  const content = src ? (
+    <img
+      src={src}
+      alt={alt}
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+      className="h-full w-full object-cover"
+    />
+  ) : (
+    <div className="type-eyebrow flex h-full w-full items-center justify-center text-muted">
+      Photograph placeholder
+    </div>
+  );
+
   return (
     <figure className={className}>
-      <div
-        className={cn(
-          "overflow-hidden bg-cream-deep",
-          aspectClasses[aspect],
-        )}
-      >
-        {src ? (
-          <img
-            src={src}
-            alt={alt}
-            loading={priority ? "eager" : "lazy"}
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="type-eyebrow flex h-full w-full items-center justify-center text-muted">
-            Photograph placeholder
-          </div>
-        )}
-      </div>
+      {animate ? (
+        <LazyMotion features={domAnimation}>
+          <m.div
+            data-reveal="animate"
+            className={frameClass}
+            initial={{ clipPath: "inset(0 0 100% 0)" }}
+            whileInView={{ clipPath: "inset(0 0 0% 0)" }}
+            viewport={{ once: true, margin: "0px 0px -10% 0px" }}
+            transition={{ duration: 0.9, delay: revealDelay, ease }}
+          >
+            {content}
+          </m.div>
+        </LazyMotion>
+      ) : (
+        <div ref={ref} className={frameClass}>
+          {content}
+        </div>
+      )}
       {caption ? (
         <figcaption className="mt-3 text-sm text-muted">{caption}</figcaption>
       ) : null}

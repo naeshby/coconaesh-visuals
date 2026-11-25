@@ -25,9 +25,9 @@ describe("App routing", () => {
   });
 
   it("renders a labelled placeholder for an unbuilt page", () => {
-    renderAt("/about");
+    renderAt("/testimonials");
     expect(
-      screen.getByRole("heading", { level: 1, name: "About" }),
+      screen.getByRole("heading", { level: 1, name: "Testimonials" }),
     ).toBeTruthy();
     expect(screen.getByText("Development placeholder")).toBeTruthy();
   });

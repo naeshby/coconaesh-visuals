@@ -1,20 +1,11 @@
+
 import { prisma } from "../lib/prisma.js";
 
 async function main() {
   console.log("Connecting to PostgreSQL through Prisma...");
 
-  const created = await prisma.systemCheck.create({
-    data: { note: "Phase 0 connectivity check" },
-  });
-  console.log(`  ✓ write   id=${created.id}`);
-
-  const found = await prisma.systemCheck.findUniqueOrThrow({
-    where: { id: created.id },
-  });
-  console.log(`  ✓ read    note="${found.note}" createdAt=${found.createdAt.toISOString()}`);
-
-  await prisma.systemCheck.delete({ where: { id: created.id } });
-  console.log("  ✓ delete  test row removed");
+  await prisma.$queryRaw`SELECT 1`;
+  console.log("  ✓ connection   PostgreSQL responded successfully");
 
   console.log("Database connectivity verified.");
 }

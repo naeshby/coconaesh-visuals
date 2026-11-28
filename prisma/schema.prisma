@@ -1,13 +1,9 @@
-// CocoNaesh Visuals: Prisma schema
-//
-// PHASE 0 PLACEHOLDER:
-// `SystemCheck` exists ONLY to prove that migrations and database
-// read/write work end to end. It is NOT part of the business model
-// and will be removed when the real models are introduced.
+
+// CocoNaesh Visuals
+// Phase 2: Gallery Engine and Media Management
 
 generator client {
   provider     = "prisma-client"
-  // Path is relative to this file (prisma/ → apps/api/src/generated/prisma).
   output       = "../apps/api/src/generated/prisma"
   moduleFormat = "esm"
 }
@@ -17,10 +13,192 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model SystemCheck {
-  id        String   @id @default(uuid()) @db.Uuid
-  note      String
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum GalleryVisibility {
+  PUBLIC
+  UNLISTED
+  PRIVATE
+}
+
+enum GalleryStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PhotoProcessingStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum PhotoDerivativeVariant {
+  THUMBNAIL
+  DISPLAY
+  LARGE
+  WATERMARKED_THUMBNAIL
+  WATERMARKED_DISPLAY
+  WATERMARKED_LARGE
+}
+
+enum PhotoDerivativeFormat {
+  AVIF
+  WEBP
+  JPEG
+}
+
+// ============================================================
+// GALLERY
+// ============================================================
+
+model Gallery {
+  id          String           @id @default(uuid()) @db.Uuid
+  title       String
+  slug        String           @unique
+  description String?          @db.Text
+
+  visibility  GalleryVisibility @default(PUBLIC)
+  status      GalleryStatus     @default(DRAFT)
+
+  publishedAt DateTime? @db.Timestamptz(6)
+
+  photos GalleryPhoto[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([visibility, status])
+  @@index([publishedAt])
+  @@index([createdAt])
+  @@map("galleries")
+}
+
+// ============================================================
+// PHOTO
+// ============================================================
+
+model Photo {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Original file information.
+  originalFilename String
+  originalKey      String @unique
+  originalMimeType String @default("image/jpeg")
+  originalSizeBytes BigInt
+
+  // SHA256 checksum for duplicate detection.
+  checksumSha256 String @unique
+
+  // Original image dimensions.
+  width  Int
+  height Int
+
+  // Optional editorial information.
+  altText String? @db.Text
+  caption String? @db.Text
+
+  // Processing state.
+  processingStatus PhotoProcessingStatus @default(PENDING)
+  processingError  String? @db.Text
+  processedAt      DateTime? @db.Timestamptz(6)
+
+  derivatives PhotoDerivative[]
+  galleries   GalleryPhoto[]
+  tags        PhotoTag[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([processingStatus])
+  @@index([createdAt])
+  @@map("photos")
+}
+
+// ============================================================
+// PHOTO DERIVATIVES
+// ============================================================
+
+model PhotoDerivative {
+  id      String @id @default(uuid()) @db.Uuid
+  photoId String @db.Uuid
+
+  variant PhotoDerivativeVariant
+  format  PhotoDerivativeFormat
+
+  storageKey String @unique
+
+  width      Int
+  height     Int
+  sizeBytes  BigInt
+
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  @@map("system_checks")
+  @@unique([photoId, variant, format])
+  @@index([photoId])
+  @@map("photo_derivatives")
+}
+
+// ============================================================
+// GALLERY PHOTOGRAPHS
+// ============================================================
+
+model GalleryPhoto {
+  id        String @id @default(uuid()) @db.Uuid
+  galleryId String @db.Uuid
+  photoId   String @db.Uuid
+
+  // Controls photograph ordering inside a gallery.
+  sortOrder Int @default(0)
+
+  // Optional gallery-specific caption.
+  caption String? @db.Text
+
+  gallery Gallery @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([galleryId, photoId])
+  @@index([galleryId, sortOrder])
+  @@index([photoId])
+  @@map("gallery_photos")
+}
+
+// ============================================================
+// TAGS
+// ============================================================
+
+model Tag {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique
+  slug String @unique
+
+  photos PhotoTag[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("tags")
+}
+
+// ============================================================
+// PHOTO TAG RELATIONSHIP
+// ============================================================
+
+model PhotoTag {
+  photoId String @db.Uuid
+  tagId   String @db.Uuid
+
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+tag Tag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, tagId])
+  @@index([tagId])
+  @@map("photo_tags")
 }

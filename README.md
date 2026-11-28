@@ -2,13 +2,13 @@
 
 Photography business website and client management platform for CocoNaesh Visuals (India).
 
-**Current status:** Phase 0, project foundation. The repository contains a working React frontend, an Express API and a PostgreSQL database, with the three verified to communicate. There is no gallery, authentication, booking or integration code yet.
+**Current status:** Phase 1, public website and visual identity, is complete and accepted by the owner. The repository contains a React frontend (the public website, prerendered to static HTML at build time), an Express API and a PostgreSQL database. All page copy, photographs, testimonials and Instagram content are clearly labelled placeholders until the owner supplies the real ones. There is no gallery, authentication, booking or integration code yet. **Search indexing is switched off** until launch (see "Search indexing").
 
 ## What is in the repository
 
 | Part | Technology | Location | Dev address |
 |---|---|---|---|
-| Frontend | React, Vite, TypeScript, Tailwind CSS v4, React Router | `apps/web` | http://localhost:5173 |
+| Frontend | React, Vite, TypeScript, Tailwind CSS v4, React Router, Motion | `apps/web` | http://localhost:5173 |
 | Backend API | Node.js, Express, TypeScript, Zod, Prisma | `apps/api` | http://localhost:3000 |
 | Database | PostgreSQL 17 in Docker | `docker-compose.yml` | localhost:5432 (bound to 127.0.0.1 only) |
 | Schema and migrations | Prisma | `prisma/` | |
@@ -22,6 +22,9 @@ Photography business website and client management platform for CocoNaesh Visual
 | Git | any recent | `git --version` |
 | Docker Engine | any recent | `docker --version` |
 | Docker Compose plugin | v2 or newer | `docker compose version` |
+| Python 3 (optional) | any recent | `python3 --version` |
+
+Python is used only to serve the production build locally when checking prerendered pages.
 
 Check what you already have before installing anything:
 
@@ -76,6 +79,8 @@ cp .env.example .env
 
 The defaults work for local development. If you change `POSTGRES_PASSWORD`, change it inside `DATABASE_URL` too. The two must match. `.env` is git-ignored and must never be committed.
 
+If your `.env` was created before Phase 1, make sure it also contains the two public variables described under "Search indexing" (`VITE_SITE_URL` and `VITE_ALLOW_INDEXING`). Compare it with `.env.example`.
+
 ### 2. Install dependencies
 
 ```bash
@@ -87,9 +92,6 @@ If pnpm stops with `ERR_PNPM_IGNORED_BUILDS` (it blocks install scripts by defau
 ```bash
 pnpm approve-builds
 ```
-If pnpm stops with `ERR_PNPM_IGNORED_BUILDS`, run:
-
-    pnpm approve-builds
 
 Press Space to tick each listed package (or `a` to tick all), then Enter. Pressing Enter with nothing ticked blocks every package instead. The repository's `pnpm-workspace.yaml` already allows the packages this project needs, so a normal fresh install should not show this error.
 
@@ -134,7 +136,7 @@ pnpm dev:api
 pnpm dev:web
 ```
 
-Then open http://localhost:5173. The System status panel should show the frontend, API and database as running or connected.
+Then open http://localhost:5173. This is the public website. In development only, two extra pages exist: `/dev/status` (the System status panel, showing the frontend, API and database) and `/dev/design` (a reference sheet for the design system). They are not part of production builds.
 
 Check the API directly:
 
@@ -148,9 +150,39 @@ Expected: `HTTP/1.1 200 OK` and JSON with `"status":"ok"`.
 
 ```bash
 pnpm typecheck   # TypeScript, both apps
-pnpm test        # API tests (3) and web tests (6)
+pnpm test        # API tests (3) and web tests (60)
 pnpm build       # production builds of both apps
 ```
+
+## The production build of the website
+
+`pnpm --filter @coconaesh/web build` runs four steps: type-check, client build, server build, and a prerender script that writes a static HTML file for every public page (`dist/index.html`, `dist/about/index.html`, and so on, plus `dist/404.html`). Only `dist/` is deployed. The `dist-ssr/` folder is a build-time intermediate and is git-ignored.
+
+To check the result locally, serve `dist/` with a static file server. Do **not** use `vite preview` for this: it answers every address with the home page, so the prerendered pages are never served.
+
+```bash
+pnpm --filter @coconaesh/web build
+python3 -m http.server 4174 --directory apps/web/dist
+```
+
+Then open http://localhost:4174/about/ . To see what a search engine receives without running any JavaScript:
+
+```bash
+curl -sL http://localhost:4174/about | grep -o '<h1[^>]*>[^<]*'
+```
+
+See `docs/architecture/frontend-build-and-seo.md` for how it works.
+
+## Search indexing
+
+Search engines are kept out until launch. Two public variables in `.env` control this. They are not secrets.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VITE_SITE_URL` | `http://localhost:5173` | Public site URL, used for canonical links, Open Graph URLs and the sitemap |
+| `VITE_ALLOW_INDEXING` | `false` | Indexing stays off until this is exactly `true` |
+
+With indexing off, every page carries `noindex, nofollow` and `robots.txt` disallows everything. The build **fails** if indexing is switched on while `VITE_SITE_URL` points to localhost. Do not switch it on while pages still contain placeholders. The pre-launch checklist is in `docs/architecture/frontend-build-and-seo.md`.
 
 ## Command reference
 
@@ -166,7 +198,10 @@ pnpm build       # production builds of both apps
 | `pnpm db:studio` | Open Prisma Studio to browse data |
 | `pnpm typecheck` | Type-check every workspace |
 | `pnpm test` | Run every workspace's tests |
-| `pnpm build` | Production build of every workspace |
+| `pnpm build` | Production build of every workspace (the web build also prerenders) |
+| `pnpm --filter @coconaesh/web build:client` | Client build only, into `apps/web/dist` |
+| `pnpm --filter @coconaesh/web build:server` | Server build only, into `apps/web/dist-ssr` |
+| `pnpm --filter @coconaesh/web prerender` | Write the static HTML pages (needs both builds first) |
 
 ## Project structure
 
@@ -174,7 +209,9 @@ pnpm build       # production builds of both apps
 coconaesh-visuals/
 ├── apps/
 │   ├── api/          Express API (modules: repository, service, controller, routes)
-│   └── web/          React frontend
+│   └── web/          React frontend, prerendered at build time
+│       ├── scripts/  Build-time prerender script
+│       └── src/      Pages, components, SEO helpers, server entry
 ├── packages/         Reserved for shared types and validation
 ├── prisma/           Schema and migrations
 ├── infrastructure/   Reserved for Docker, Nginx and scripts (later phases)
@@ -184,15 +221,21 @@ coconaesh-visuals/
 └── .env.example
 ```
 
-See `docs/architecture/overview.md` for the architecture and conventions.
+Documentation:
+
+- `docs/architecture/overview.md`: the architecture and conventions (written in Phase 0).
+- `docs/architecture/frontend-build-and-seo.md`: the build pipeline, prerendering, metadata and the indexing switch.
+- `docs/architecture/design-system.md`: design tokens, components, motion and accessibility rules, and measured contrast.
+- `docs/architecture/phase-0-acceptance.md` and `docs/architecture/phase-1-acceptance.md`: what each phase delivered and how it was verified.
 
 ## Security notes for development
 
 - `.env` holds secrets and is never committed. Only `.env.example` is.
 - PostgreSQL is bound to `127.0.0.1`, so it is not reachable from your network.
-- Only variables prefixed with `VITE_` reach the browser. Never put a secret in one.
+- Only variables prefixed with `VITE_` reach the browser. Never put a secret in one. `VITE_SITE_URL` and `VITE_ALLOW_INDEXING` are public by design.
 - The development database password in `.env.example` is a placeholder for local use only.
 - `storage/` contents are git-ignored so original and client photographs are never committed.
+- Development-only pages (`/dev/*`) are excluded from production builds.
 
 ## Troubleshooting
 
@@ -210,6 +253,12 @@ See `docs/architecture/overview.md` for the architecture and conventions.
 | Frontend says the API is unreachable but `curl` works | Open the site at exactly `http://localhost:5173`, not `127.0.0.1`. |
 | `ERR_PNPM_IGNORED_BUILDS` | Run `pnpm approve-builds`, select the listed packages, then `pnpm install` again. |
 | Notice: "pnpm is running through Node.js..." | Cosmetic. pnpm was installed through npm with install scripts skipped. To remove it: `sudo npm uninstall -g pnpm && sudo pacman -S --needed pnpm`. |
+| Every address shows the home page in `vite preview` | Expected. Preview does not serve prerendered subpages. Use the Python static server shown above. |
+| Build fails: `VITE_ALLOW_INDEXING is true but VITE_SITE_URL points to localhost` | Intended safeguard. Set the real site URL, or set `VITE_ALLOW_INDEXING=false`. |
+| Build warns: `VITE_SITE_URL is not set` | Add `VITE_SITE_URL` to `.env` (see `.env.example`). |
+| Build fails: `Prerender template problem` | The prerender ran against an already-prerendered `dist/index.html`. Run the full web build again; it starts from a clean `dist/`. |
+| Build notice: "unsupported by `configLoader: 'native'`" | Harmless for now. It comes from extensionless imports in `vite.config.ts`. A fix is described in `docs/architecture/frontend-build-and-seo.md`. |
+| `dist-ssr` appears in `git status` | It should be ignored. Check that the root `.gitignore` has a `dist-ssr` line on its own line. |
 
 ## Shell note (fish)
 
@@ -219,9 +268,9 @@ All commands in this README work in fish, bash and zsh. When creating files, use
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Project foundation | In progress, final acceptance pending |
-| 1 | Public website and visual identity | Not started |
-| 2 | Gallery engine and media management | Not started |
+| 0 | Project foundation | Complete |
+| 1 | Public website and visual identity | Complete, accepted by the owner |
+| 2 | Gallery engine and media management | Not started, awaiting approval |
 | 3 | Authentication and client portal | Not started |
 | 4 | Booking and payment management | Not started |
 | 5 | Instagram, WhatsApp and currency integrations | Not started |

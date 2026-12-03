@@ -1,20 +1,6 @@
+import type { HealthReport } from "@coconaesh/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiGet } from "../../lib/api-client";
-
-// Mirrors the API's HealthReport. Moves to packages/types in a later phase.
-export interface HealthReport {
-  status: "ok" | "degraded";
-  timestamp: string;
-  uptimeSeconds: number;
-  environment: string;
-  services: {
-    api: "ok";
-    database: {
-      status: "ok" | "unavailable";
-      latencyMs: number | null;
-    };
-  };
-}
 
 interface HealthEnvelope {
   success: boolean;

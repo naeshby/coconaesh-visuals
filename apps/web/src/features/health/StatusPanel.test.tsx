@@ -1,9 +1,9 @@
+import type { HealthReport } from "@coconaesh/types";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiGet } from "../../lib/api-client";
 import StatusPanel from "./StatusPanel";
-import type { HealthReport } from "./useHealth";
 
 vi.mock("../../lib/api-client", () => ({ apiGet: vi.fn() }));
 const mockedApiGet = vi.mocked(apiGet);

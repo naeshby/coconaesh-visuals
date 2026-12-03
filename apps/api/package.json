@@ -15,6 +15,7 @@
     "db:check": "dotenv -e ../../.env -- tsx src/scripts/db-check.ts"
   },
   "dependencies": {
+    "@coconaesh/types": "workspace:*",
     "@prisma/client": "^6.19.3",
     "cors": "^2.8.6",
     "express": "^5.3.0",

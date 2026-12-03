@@ -1,8 +1,25 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
+import { createStorage } from "./lib/storage/index.js";
 import { createHealthRepository } from "./modules/health/health.repository.js";
 import { createHealthService } from "./modules/health/health.service.js";
+
+// Fail at startup, with a clear message, if photographs cannot be stored.
+// The storage adapter is injected into the modules that need it in later
+// batches; for now it is only created and checked.
+const storage = createStorage({
+  driver: env.STORAGE_DRIVER,
+  rootDir: env.STORAGE_ROOT,
+});
+
+try {
+  await storage.ensureReady();
+  console.log(`Storage ready (${env.STORAGE_DRIVER}): ${env.STORAGE_ROOT}`);
+} catch (error) {
+  console.error("Storage is not ready:", error);
+  process.exit(1);
+}
 
 const healthService = createHealthService(
   createHealthRepository(prisma),

@@ -2,7 +2,7 @@
 
 Photography business website and client management platform for CocoNaesh Visuals (India).
 
-**Current status:** Phase 1, public website and visual identity, is complete and accepted by the owner. The repository contains a React frontend (the public website, prerendered to static HTML at build time), an Express API and a PostgreSQL database. All page copy, photographs, testimonials and Instagram content are clearly labelled placeholders until the owner supplies the real ones. There is no gallery, authentication, booking or integration code yet. **Search indexing is switched off** until launch (see "Search indexing").
+**Current status:** Phase 1, public website and visual identity, is complete and accepted by the owner. Phase 2, gallery engine and media management, is in progress: the database schema for galleries and photographs, the shared packages and the photograph storage layer are in place, but there is no gallery interface, image processing or upload tool yet. The repository contains a React frontend (the public website, prerendered to static HTML at build time), an Express API and a PostgreSQL database. All page copy, photographs, testimonials and Instagram content are clearly labelled placeholders until the owner supplies the real ones. There is no authentication, booking or integration code yet. **Search indexing is switched off** until launch (see "Search indexing").
 
 ## What is in the repository
 
@@ -12,6 +12,7 @@ Photography business website and client management platform for CocoNaesh Visual
 | Backend API | Node.js, Express, TypeScript, Zod, Prisma | `apps/api` | http://localhost:3000 |
 | Database | PostgreSQL 17 in Docker | `docker-compose.yml` | localhost:5432 (bound to 127.0.0.1 only) |
 | Schema and migrations | Prisma | `prisma/` | |
+| Shared types and validation | TypeScript and Zod, compiled to `dist` with `tsc` | `packages/types`, `packages/validation` | |
 
 ## Prerequisites
 
@@ -81,6 +82,8 @@ The defaults work for local development. If you change `POSTGRES_PASSWORD`, chan
 
 If your `.env` was created before Phase 1, make sure it also contains the two public variables described under "Search indexing" (`VITE_SITE_URL` and `VITE_ALLOW_INDEXING`). Compare it with `.env.example`.
 
+Photograph storage is configured with `STORAGE_DRIVER` (only `local` for now) and `STORAGE_ROOT`. Both have defaults, so an older `.env` keeps working. A relative `STORAGE_ROOT` such as `./storage` is resolved against the repository root, not against the folder the API is started from. Use an absolute path in production.
+
 ### 2. Install dependencies
 
 ```bash
@@ -94,6 +97,8 @@ pnpm approve-builds
 ```
 
 Press Space to tick each listed package (or `a` to tick all), then Enter. Pressing Enter with nothing ticked blocks every package instead. The repository's `pnpm-workspace.yaml` already allows the packages this project needs, so a normal fresh install should not show this error.
+
+The shared packages in `packages/` are compiled to `dist` automatically by `pnpm dev:api`, `pnpm dev:web`, `pnpm typecheck` and `pnpm test`. To compile them by hand, run `pnpm packages:build`.
 
 ### 3. Start PostgreSQL
 
@@ -119,7 +124,7 @@ On a fresh database the migration is applied automatically. If Prisma asks for a
 pnpm --filter @coconaesh/api db:check
 ```
 
-Expected: three lines with a tick (write, read, delete) and `Database connectivity verified.`
+Expected: a line with a tick (`connection   PostgreSQL responded successfully`) followed by `Database connectivity verified.`
 
 ## Running the project
 
@@ -138,6 +143,8 @@ pnpm dev:web
 
 Then open http://localhost:5173. This is the public website. In development only, two extra pages exist: `/dev/status` (the System status panel, showing the frontend, API and database) and `/dev/design` (a reference sheet for the design system). They are not part of production builds.
 
+When the API starts it checks that photograph storage is usable, and prints `Storage ready (local): <path>` before `API listening ...`. If storage cannot be created or written, the API prints `Storage is not ready` with the reason and does not start.
+
 Check the API directly:
 
 ```bash
@@ -149,14 +156,16 @@ Expected: `HTTP/1.1 200 OK` and JSON with `"status":"ok"`.
 ## Quality checks
 
 ```bash
-pnpm typecheck   # TypeScript, both apps
-pnpm test        # API tests (3) and web tests (60)
-pnpm build       # production builds of both apps
+pnpm typecheck   # TypeScript, every workspace (compiles the shared packages first)
+pnpm test        # API tests (90), web tests (60) and validation tests (27)
+pnpm build       # production builds of every workspace, shared packages first
 ```
 
 ## The production build of the website
 
 `pnpm --filter @coconaesh/web build` runs four steps: type-check, client build, server build, and a prerender script that writes a static HTML file for every public page (`dist/index.html`, `dist/about/index.html`, and so on, plus `dist/404.html`). Only `dist/` is deployed. The `dist-ssr/` folder is a build-time intermediate and is git-ignored.
+
+The web build type-checks against the shared packages, so they must be compiled first. `pnpm build` does this in the right order. If you run the web build on its own on a fresh clone, run `pnpm packages:build` before it.
 
 To check the result locally, serve `dist/` with a static file server. Do **not** use `vite preview` for this: it answers every address with the home page, so the prerendered pages are never served.
 
@@ -191,13 +200,14 @@ With indexing off, every page carries `noindex, nofollow` and `robots.txt` disal
 | `pnpm dev:db` | Start PostgreSQL in Docker |
 | `pnpm dev:db:stop` | Stop PostgreSQL (data kept) |
 | `pnpm dev:db:reset` | **Delete all development data** and recreate the database |
-| `pnpm dev:api` | Start the API with auto-reload |
-| `pnpm dev:web` | Start the frontend dev server |
+| `pnpm packages:build` | Compile `packages/types` and `packages/validation` to `dist` |
+| `pnpm dev:api` | Compile the shared packages, then start the API with auto-reload |
+| `pnpm dev:web` | Compile the shared packages, then start the frontend dev server |
 | `pnpm db:generate` | Generate the Prisma client |
 | `pnpm db:migrate` | Create and apply development migrations |
 | `pnpm db:studio` | Open Prisma Studio to browse data |
-| `pnpm typecheck` | Type-check every workspace |
-| `pnpm test` | Run every workspace's tests |
+| `pnpm typecheck` | Compile the shared packages, then type-check every workspace |
+| `pnpm test` | Compile the shared packages, then run every workspace's tests |
 | `pnpm build` | Production build of every workspace (the web build also prerenders) |
 | `pnpm --filter @coconaesh/web build:client` | Client build only, into `apps/web/dist` |
 | `pnpm --filter @coconaesh/web build:server` | Server build only, into `apps/web/dist-ssr` |
@@ -208,11 +218,17 @@ With indexing off, every page carries `noindex, nofollow` and `robots.txt` disal
 ```
 coconaesh-visuals/
 ├── apps/
-│   ├── api/          Express API (modules: repository, service, controller, routes)
+│   ├── api/          Express API
+│   │   └── src/
+│   │       ├── config/   Environment validation, repository-root and storage-root paths
+│   │       ├── lib/      Prisma client and photograph storage (lib/storage)
+│   │       └── modules/  Feature modules (repository, service, controller, routes)
 │   └── web/          React frontend, prerendered at build time
 │       ├── scripts/  Build-time prerender script
 │       └── src/      Pages, components, SEO helpers, server entry
-├── packages/         Reserved for shared types and validation
+├── packages/
+│   ├── types/        Shared TypeScript types and constants (API envelope, health report, gallery enums)
+│   └── validation/   Shared Zod schemas (ids, slugs, pagination, gallery enums)
 ├── prisma/           Schema and migrations
 ├── infrastructure/   Reserved for Docker, Nginx and scripts (later phases)
 ├── storage/          Local photograph storage (contents are git-ignored)
@@ -226,6 +242,7 @@ Documentation:
 - `docs/architecture/overview.md`: the architecture and conventions (written in Phase 0).
 - `docs/architecture/frontend-build-and-seo.md`: the build pipeline, prerendering, metadata and the indexing switch.
 - `docs/architecture/design-system.md`: design tokens, components, motion and accessibility rules, and measured contrast.
+- `docs/architecture/storage-and-shared-packages.md`: how the shared packages are built and used, and how photograph storage works and keeps originals private.
 - `docs/architecture/phase-0-acceptance.md` and `docs/architecture/phase-1-acceptance.md`: what each phase delivered and how it was verified.
 
 ## Security notes for development
@@ -235,6 +252,7 @@ Documentation:
 - Only variables prefixed with `VITE_` reach the browser. Never put a secret in one. `VITE_SITE_URL` and `VITE_ALLOW_INDEXING` are public by design.
 - The development database password in `.env.example` is a placeholder for local use only.
 - `storage/` contents are git-ignored so original and client photographs are never committed.
+- Photograph storage is private. The storage layer has no public URLs: files reach browsers only through API routes, and originals are never served directly. Storage keys are validated, and path tricks or symbolic links cannot escape a storage area (see `docs/architecture/storage-and-shared-packages.md`).
 - Development-only pages (`/dev/*`) are excluded from production builds.
 
 ## Troubleshooting
@@ -249,6 +267,9 @@ Documentation:
 | `P1000: Authentication failed` | The password in `DATABASE_URL` does not match the one the database volume was created with. Fix `.env`, or run `pnpm dev:db:reset` (deletes dev data). |
 | `Invalid environment configuration` when starting the API | `.env` is missing a value. Compare it with `.env.example`. |
 | `Cannot find module '../generated/prisma/client.js'` | Run `pnpm db:generate`. |
+| `Cannot find module '@coconaesh/types'` (or `@coconaesh/validation`) | The shared packages are not compiled yet. Run `pnpm packages:build`. The root `dev`, `typecheck` and `test` scripts do this for you. |
+| `Storage is not ready` when starting the API | Storage could not be created or written. Check `STORAGE_ROOT` and that you own the folders: `ls -ld storage storage/*`. If a folder was created by Docker or `sudo`, fix its owner. |
+| A change to a shared package is not picked up | The packages are compiled copies. Run `pnpm packages:build` (it also runs on every `pnpm dev:api` and `pnpm dev:web`). |
 | `Port 5173 is already in use` | Close the other Vite instance. The port is fixed on purpose because the API's CORS setting depends on it. |
 | Frontend says the API is unreachable but `curl` works | Open the site at exactly `http://localhost:5173`, not `127.0.0.1`. |
 | `ERR_PNPM_IGNORED_BUILDS` | Run `pnpm approve-builds`, select the listed packages, then `pnpm install` again. |
@@ -270,7 +291,7 @@ All commands in this README work in fish, bash and zsh. When creating files, use
 |---|---|---|
 | 0 | Project foundation | Complete |
 | 1 | Public website and visual identity | Complete, accepted by the owner |
-| 2 | Gallery engine and media management | Not started, awaiting approval |
+| 2 | Gallery engine and media management | In progress: database schema accepted; shared packages and storage layer implemented (batch 2A.2) |
 | 3 | Authentication and client portal | Not started |
 | 4 | Booking and payment management | Not started |
 | 5 | Instagram, WhatsApp and currency integrations | Not started |

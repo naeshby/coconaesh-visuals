@@ -10,13 +10,14 @@
     "dev:db": "docker compose up -d postgres",
     "dev:db:stop": "docker compose stop postgres",
     "dev:db:reset": "docker compose down -v && docker compose up -d postgres",
-    "dev:api": "pnpm --filter @coconaesh/api dev",
-    "dev:web": "pnpm --filter @coconaesh/web dev",
+    "packages:build": "pnpm --filter \"./packages/*\" build",
+    "dev:api": "pnpm packages:build && pnpm --filter @coconaesh/api dev",
+    "dev:web": "pnpm packages:build && pnpm --filter @coconaesh/web dev",
     "db:generate": "pnpm --filter @coconaesh/api db:generate",
     "db:migrate": "pnpm --filter @coconaesh/api db:migrate",
     "db:studio": "pnpm --filter @coconaesh/api db:studio",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "typecheck": "pnpm packages:build && pnpm -r typecheck",
+    "test": "pnpm packages:build && pnpm -r test",
     "build": "pnpm -r build"
   }
 }

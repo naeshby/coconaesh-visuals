@@ -1,18 +1,5 @@
+import type { HealthReport } from "@coconaesh/types";
 import type { HealthRepository } from "./health.repository.js";
-
-export interface HealthReport {
-  status: "ok" | "degraded";
-  timestamp: string;
-  uptimeSeconds: number;
-  environment: string;
-  services: {
-    api: "ok";
-    database: {
-      status: "ok" | "unavailable";
-      latencyMs: number | null;
-    };
-  };
-}
 
 const DATABASE_TIMEOUT_MS = 3000;
 

@@ -29,6 +29,12 @@ enum GalleryStatus {
   ARCHIVED
 }
 
+enum PhotoStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
 enum PhotoProcessingStatus {
   PENDING
   PROCESSING
@@ -52,26 +58,67 @@ enum PhotoDerivativeFormat {
 }
 
 // ============================================================
+// CATEGORY
+// ============================================================
+
+model Category {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String  @unique
+  slug        String  @unique
+  description String? @db.Text
+  sortOrder   Int     @default(0)
+
+  galleries Gallery[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+// ============================================================
 // GALLERY
 // ============================================================
 
 model Gallery {
-  id          String           @id @default(uuid()) @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
   title       String
-  slug        String           @unique
-  description String?          @db.Text
+  slug        String  @unique
+  description String? @db.Text
 
-  visibility  GalleryVisibility @default(PUBLIC)
-  status      GalleryStatus     @default(DRAFT)
+  // Plain text with paragraph breaks. Never HTML.
+  editorialIntro String?   @db.Text
+  shootDate      DateTime? @db.Date
+  // Typed by the photographer. Never derived from EXIF.
+  location       String?
+
+  categoryId String?   @db.Uuid
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  // The cover must be a photograph that belongs to this same gallery: the
+  // composite key (id, coverPhotoId) must exist in gallery_photos. To remove
+  // or delete a cover photograph, clear coverPhotoId first, in one transaction.
+  coverPhotoId String?       @db.Uuid
+  coverPhoto   GalleryPhoto? @relation("GalleryCover", fields: [id, coverPhotoId], references: [galleryId, photoId], onDelete: NoAction)
+
+  isFeatured Boolean @default(false)
+  sortOrder  Int     @default(0)
+
+  visibility GalleryVisibility @default(PUBLIC)
+  status     GalleryStatus     @default(DRAFT)
 
   publishedAt DateTime? @db.Timestamptz(6)
 
-  photos GalleryPhoto[]
+  photos GalleryPhoto[] @relation("GalleryMembers")
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([visibility, status])
+  @@index([categoryId])
+  @@index([shootDate])
+  @@index([isFeatured, sortOrder])
   @@index([publishedAt])
   @@index([createdAt])
   @@map("galleries")
@@ -85,15 +132,15 @@ model Photo {
   id String @id @default(uuid()) @db.Uuid
 
   // Original file information.
-  originalFilename String
-  originalKey      String @unique
-  originalMimeType String @default("image/jpeg")
+  originalFilename  String
+  originalKey       String @unique
+  originalMimeType  String @default("image/jpeg")
   originalSizeBytes BigInt
 
   // SHA256 checksum for duplicate detection.
   checksumSha256 String @unique
 
-  // Original image dimensions.
+  // Dimensions as displayed, after EXIF orientation is applied.
   width  Int
   height Int
 
@@ -101,10 +148,24 @@ model Photo {
   altText String? @db.Text
   caption String? @db.Text
 
+  // Calendar date the photograph was taken, from EXIF, with no time or time
+  // zone (camera clocks rarely record one). Used for the portfolio's year
+  // filter. GPS and other location data are never stored.
+  capturedOn DateTime? @db.Date
+
+  // Public exposure only. See the CHECK constraints in the migration.
+  status      PhotoStatus @default(DRAFT)
+  publishedAt DateTime?   @db.Timestamptz(6)
+  archivedAt  DateTime?   @db.Timestamptz(6)
+  isFeatured  Boolean     @default(false)
+
   // Processing state.
-  processingStatus PhotoProcessingStatus @default(PENDING)
-  processingError  String? @db.Text
-  processedAt      DateTime? @db.Timestamptz(6)
+  processingStatus    PhotoProcessingStatus @default(PENDING)
+  processingErrorCode String?
+  processingError     String?               @db.Text
+  processingAttempts  Int                   @default(0)
+  processingStartedAt DateTime?             @db.Timestamptz(6)
+  processedAt         DateTime?             @db.Timestamptz(6)
 
   derivatives PhotoDerivative[]
   galleries   GalleryPhoto[]
@@ -114,6 +175,9 @@ model Photo {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([processingStatus])
+  @@index([status, publishedAt])
+  @@index([isFeatured, status])
+  @@index([capturedOn])
   @@index([createdAt])
   @@map("photos")
 }
@@ -131,13 +195,18 @@ model PhotoDerivative {
 
   storageKey String @unique
 
-  width      Int
-  height     Int
-  sizeBytes  BigInt
+  width     Int
+  height    Int
+  sizeBytes BigInt
+
+  // Which watermark configuration produced this file, so stale files can be
+  // found and regenerated when the watermark changes.
+  watermarkProfile String?
 
   photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   @@unique([photoId, variant, format])
   @@index([photoId])
@@ -159,8 +228,9 @@ model GalleryPhoto {
   // Optional gallery-specific caption.
   caption String? @db.Text
 
-  gallery Gallery @relation(fields: [galleryId], references: [id], onDelete: Cascade)
-  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  gallery Gallery   @relation("GalleryMembers", fields: [galleryId], references: [id], onDelete: Cascade)
+  photo   Photo     @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  coverOf Gallery[] @relation("GalleryCover")
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
@@ -196,7 +266,7 @@ model PhotoTag {
   tagId   String @db.Uuid
 
   photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
-tag Tag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([photoId, tagId])
   @@index([tagId])

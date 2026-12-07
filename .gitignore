@@ -9,6 +9,7 @@ node_modules/
 
 # Build output
 dist/
+dist-ssr/
 build/
 coverage/
 *.tsbuildinfo
@@ -49,4 +50,6 @@ backups/
 
 # ...but NEVER ignore Prisma migrations (they are source code)
 !prisma/migrations/**/*.sql
-dist-ssr
+
+# ...or the schema verification scripts (source code, named verify-*.sql)
+!infrastructure/scripts/verify-*.sql

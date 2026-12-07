@@ -16,8 +16,10 @@
     "db:generate": "pnpm --filter @coconaesh/api db:generate",
     "db:migrate": "pnpm --filter @coconaesh/api db:migrate",
     "db:studio": "pnpm --filter @coconaesh/api db:studio",
+    "db:test:migrate": "pnpm --filter @coconaesh/api db:test:migrate",
     "typecheck": "pnpm packages:build && pnpm -r typecheck",
     "test": "pnpm packages:build && pnpm -r test",
+    "test:integration": "pnpm packages:build && pnpm --filter @coconaesh/api test:integration",
     "build": "pnpm -r build"
   }
 }

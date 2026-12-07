@@ -4,6 +4,7 @@ import {
   PHOTO_DERIVATIVE_FORMATS,
   PHOTO_DERIVATIVE_VARIANTS,
   PHOTO_PROCESSING_STATUSES,
+  PHOTO_STATUSES,
 } from "@coconaesh/types";
 import { describe, expect, it } from "vitest";
 import {
@@ -12,6 +13,7 @@ import {
   PhotoDerivativeFormat,
   PhotoDerivativeVariant,
   PhotoProcessingStatus,
+  PhotoStatus,
 } from "../generated/prisma/enums.js";
 
 /**
@@ -28,6 +30,7 @@ describe("shared enum constants match the Prisma schema", () => {
   it.each([
     ["GalleryVisibility", GalleryVisibility, GALLERY_VISIBILITIES],
     ["GalleryStatus", GalleryStatus, GALLERY_STATUSES],
+    ["PhotoStatus", PhotoStatus, PHOTO_STATUSES],
     ["PhotoProcessingStatus", PhotoProcessingStatus, PHOTO_PROCESSING_STATUSES],
     ["PhotoDerivativeVariant", PhotoDerivativeVariant, PHOTO_DERIVATIVE_VARIANTS],
     ["PhotoDerivativeFormat", PhotoDerivativeFormat, PHOTO_DERIVATIVE_FORMATS],

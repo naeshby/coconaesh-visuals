@@ -3,7 +3,7 @@
  *
  * These mirror the enums in prisma/schema.prisma. The generated Prisma client
  * exists only in the API, so the shared packages keep their own copy. A test
- * in the API (added in a later batch) will fail if the two ever drift apart.
+ * in the API (prisma-enums.test.ts) fails if the two ever drift apart.
  */
 
 export const GALLERY_VISIBILITIES = ["PUBLIC", "UNLISTED", "PRIVATE"] as const;
@@ -11,6 +11,9 @@ export type GalleryVisibility = (typeof GALLERY_VISIBILITIES)[number];
 
 export const GALLERY_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
 export type GalleryStatus = (typeof GALLERY_STATUSES)[number];
+
+export const PHOTO_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
+export type PhotoStatus = (typeof PHOTO_STATUSES)[number];
 
 export const PHOTO_PROCESSING_STATUSES = [
   "PENDING",

@@ -13,17 +13,22 @@
  * sharp-versions.guard.test.ts fails when the reviewed Sharp or libvips versions
  * change, to prompt that decision.
  *
- * DEVELOPMENT PLACEHOLDER: until Phase 2A.5 batch 3b, image-pipeline.ts does not
- * read PIPELINE_BEHAVIOUR. Batch 3b makes the pipeline use it.
+ * image-pipeline.ts reads PIPELINE_BEHAVIOUR: it applies the colour space and
+ * the resize fit, and refuses values it cannot honour (see resolveBehaviour).
+ * Changing a behaviour value changes every profile, so old files become outdated.
  */
 export const PIPELINE_VERSION = 1;
 
 export interface PipelineBehaviour {
+  /** Must be "srgb". Passed to the pipeline's toColourspace call. */
   readonly colourSpace: string;
+  /** Must be true: the sizing plan assumes oriented output. */
   readonly autoOrient: boolean;
+  /** Must be "none": the pipeline never keeps metadata. */
   readonly metadata: string;
-  /** Recorded for the profile. The no-enlargement rule itself lives in image-sizing.ts. */
+  /** Must be false: the sizing plan (image-sizing.ts) never enlarges. */
   readonly enlargement: boolean;
+  /** Applied by the pipeline (resize fit). Must be a Sharp fit name. */
   readonly resizeFit: string;
 }
 

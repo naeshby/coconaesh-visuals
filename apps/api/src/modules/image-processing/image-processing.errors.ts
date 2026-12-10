@@ -9,11 +9,11 @@ export type ImageProcessingErrorCode =
 /**
  * A failure while checking or processing an image. Messages never contain file paths.
  *
- *  - DECODE_FAILED: the original itself cannot be read or decoded. Permanent.
- *  - DERIVATIVE_FAILED: the original decodes, but producing a derivative failed
- *    (for example an encoder error under memory pressure). Retryable. The
- *    pipeline starts using this code in Phase 2A.5, batch 3; until then it
- *    reports every rendering failure as DECODE_FAILED.
+ *  - DECODE_FAILED: the original itself cannot be read or fully decoded. Permanent.
+ *    processImage decodes the original once, before any derivative is made.
+ *  - DERIVATIVE_FAILED: the original decodes, but rendering the watermark or
+ *    encoding a derivative failed (for example an encoder error under memory
+ *    pressure). Retryable.
  */
 export class ImageProcessingError extends Error {
   readonly code: ImageProcessingErrorCode;

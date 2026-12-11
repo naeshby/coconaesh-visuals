@@ -47,6 +47,7 @@ let counter = 0;
 type Overrides = {
   status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   processingStatus?: "PENDING" | "PROCESSING" | "READY" | "FAILED";
+  processingLeaseId?: string | null;
   publishedAt?: Date | null;
   archivedAt?: Date | null;
   originalSizeBytes?: bigint;
@@ -75,7 +76,11 @@ async function makePhoto(overrides: Overrides = {}) {
 async function makeGallery(slug?: string) {
   const n = ++counter;
   return prisma.gallery.create({
-    data: { id: randomUUID(), title: `Gallery ${n}`, slug: slug ?? `gallery-${n}` },
+    data: {
+      id: randomUUID(),
+      title: `Gallery ${n}`,
+      slug: slug ?? `gallery-${n}`,
+    },
   });
 }
 
@@ -93,7 +98,10 @@ function describeError(error: unknown): string {
 }
 
 /** The statement must be rejected, and the error must match the pattern. */
-async function expectRejected(statement: Promise<unknown>, pattern: RegExp): Promise<void> {
+async function expectRejected(
+  statement: Promise<unknown>,
+  pattern: RegExp,
+): Promise<void> {
   let caught: unknown;
   try {
     await statement;
@@ -106,7 +114,8 @@ async function expectRejected(statement: Promise<unknown>, pattern: RegExp): Pro
 
 const FOREIGN_KEY = /P2003|foreign key/i;
 const UNIQUE = /P2002|unique constraint/i;
-const checkViolation = (name: string) => new RegExp(`${name}|check constraint|P2004`, "i");
+/** The database error must name the CHECK constraint that refused the write. */
+const checkViolation = (name: string) => new RegExp(name);
 
 // --------------------------------------------------------------------------
 // Defaults and column types
@@ -158,12 +167,16 @@ describe("defaults and types", () => {
 
   it("keeps file sizes above 2 GB exactly, and the API helper makes them JSON-safe", async () => {
     const photo = await makePhoto({ originalSizeBytes: 3_000_000_000n });
-    const stored = await prisma.photo.findUniqueOrThrow({ where: { id: photo.id } });
+    const stored = await prisma.photo.findUniqueOrThrow({
+      where: { id: photo.id },
+    });
 
     expect(stored.originalSizeBytes).toBe(3_000_000_000n);
     expect(() => JSON.stringify(stored)).toThrow(TypeError);
     expect(
-      JSON.stringify({ size: bigintToSafeNumber(stored.originalSizeBytes, "originalSizeBytes") }),
+      JSON.stringify({
+        size: bigintToSafeNumber(stored.originalSizeBytes, "originalSizeBytes"),
+      }),
     ).toBe('{"size":3000000000}');
   });
 });
@@ -178,7 +191,10 @@ describe("cover photograph", () => {
     const photo = await makePhoto();
     await addToGallery(gallery.id, photo.id);
 
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { coverPhotoId: photo.id },
+    });
 
     const loaded = await prisma.gallery.findUniqueOrThrow({
       where: { id: gallery.id },
@@ -195,7 +211,10 @@ describe("cover photograph", () => {
     await addToGallery(other.id, photo.id);
 
     await expectRejected(
-      prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } }),
+      prisma.gallery.update({
+        where: { id: gallery.id },
+        data: { coverPhotoId: photo.id },
+      }),
       FOREIGN_KEY,
     );
   });
@@ -205,7 +224,10 @@ describe("cover photograph", () => {
     const photo = await makePhoto();
 
     await expectRejected(
-      prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } }),
+      prisma.gallery.update({
+        where: { id: gallery.id },
+        data: { coverPhotoId: photo.id },
+      }),
       FOREIGN_KEY,
     );
   });
@@ -214,19 +236,33 @@ describe("cover photograph", () => {
     const gallery = await makeGallery();
     const photo = await makePhoto();
     const membership = await addToGallery(gallery.id, photo.id);
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { coverPhotoId: photo.id },
+    });
 
-    await expectRejected(prisma.galleryPhoto.delete({ where: { id: membership.id } }), FOREIGN_KEY);
-    expect(await prisma.galleryPhoto.count({ where: { galleryId: gallery.id } })).toBe(1);
+    await expectRejected(
+      prisma.galleryPhoto.delete({ where: { id: membership.id } }),
+      FOREIGN_KEY,
+    );
+    expect(
+      await prisma.galleryPhoto.count({ where: { galleryId: gallery.id } }),
+    ).toBe(1);
   });
 
   it("blocks deleting the photograph that is a cover", async () => {
     const gallery = await makeGallery();
     const photo = await makePhoto();
     await addToGallery(gallery.id, photo.id);
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { coverPhotoId: photo.id },
+    });
 
-    await expectRejected(prisma.photo.delete({ where: { id: photo.id } }), FOREIGN_KEY);
+    await expectRejected(
+      prisma.photo.delete({ where: { id: photo.id } }),
+      FOREIGN_KEY,
+    );
     expect(await prisma.photo.count({ where: { id: photo.id } })).toBe(1);
   });
 
@@ -234,25 +270,42 @@ describe("cover photograph", () => {
     const gallery = await makeGallery();
     const photo = await makePhoto();
     const membership = await addToGallery(gallery.id, photo.id);
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { coverPhotoId: photo.id },
+    });
 
     await prisma.$transaction([
-      prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: null } }),
+      prisma.gallery.update({
+        where: { id: gallery.id },
+        data: { coverPhotoId: null },
+      }),
       prisma.galleryPhoto.delete({ where: { id: membership.id } }),
     ]);
 
-    expect(await prisma.galleryPhoto.count({ where: { galleryId: gallery.id } })).toBe(0);
-    expect((await prisma.gallery.findUniqueOrThrow({ where: { id: gallery.id } })).coverPhotoId).toBeNull();
+    expect(
+      await prisma.galleryPhoto.count({ where: { galleryId: gallery.id } }),
+    ).toBe(0);
+    expect(
+      (await prisma.gallery.findUniqueOrThrow({ where: { id: gallery.id } }))
+        .coverPhotoId,
+    ).toBeNull();
   });
 
   it("allows clearing the cover and then deleting the photograph, removing its memberships", async () => {
     const gallery = await makeGallery();
     const photo = await makePhoto();
     await addToGallery(gallery.id, photo.id);
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { coverPhotoId: photo.id },
+    });
 
     await prisma.$transaction([
-      prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: null } }),
+      prisma.gallery.update({
+        where: { id: gallery.id },
+        data: { coverPhotoId: null },
+      }),
       prisma.photo.delete({ where: { id: photo.id } }),
     ]);
 
@@ -264,7 +317,10 @@ describe("cover photograph", () => {
     const gallery = await makeGallery();
     const photo = await makePhoto();
     await addToGallery(gallery.id, photo.id);
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { coverPhotoId: photo.id },
+    });
 
     await prisma.gallery.delete({ where: { id: gallery.id } });
 
@@ -279,10 +335,18 @@ describe("cover photograph", () => {
     await addToGallery(first.id, photo.id);
     await addToGallery(second.id, photo.id);
 
-    await prisma.gallery.update({ where: { id: first.id }, data: { coverPhotoId: photo.id } });
-    await prisma.gallery.update({ where: { id: second.id }, data: { coverPhotoId: photo.id } });
+    await prisma.gallery.update({
+      where: { id: first.id },
+      data: { coverPhotoId: photo.id },
+    });
+    await prisma.gallery.update({
+      where: { id: second.id },
+      data: { coverPhotoId: photo.id },
+    });
 
-    expect(await prisma.gallery.count({ where: { coverPhotoId: photo.id } })).toBe(2);
+    expect(
+      await prisma.gallery.count({ where: { coverPhotoId: photo.id } }),
+    ).toBe(2);
   });
 });
 
@@ -296,8 +360,14 @@ describe("gallery memberships", () => {
     const second = await makeGallery();
     const photo = await makePhoto();
 
-    await addToGallery(first.id, photo.id, { sortOrder: 1, caption: "In the first gallery" });
-    await addToGallery(second.id, photo.id, { sortOrder: 7, caption: "In the second gallery" });
+    await addToGallery(first.id, photo.id, {
+      sortOrder: 1,
+      caption: "In the first gallery",
+    });
+    await addToGallery(second.id, photo.id, {
+      sortOrder: 7,
+      caption: "In the second gallery",
+    });
 
     const memberships = await prisma.galleryPhoto.findMany({
       where: { photoId: photo.id },
@@ -338,8 +408,12 @@ describe("gallery memberships", () => {
     const photo = await makePhoto();
     await addToGallery(first.id, photo.id);
     await addToGallery(second.id, photo.id);
-    const tag = await prisma.tag.create({ data: { name: "Wedding", slug: "wedding" } });
-    await prisma.photoTag.create({ data: { photoId: photo.id, tagId: tag.id } });
+    const tag = await prisma.tag.create({
+      data: { name: "Wedding", slug: "wedding" },
+    });
+    await prisma.photoTag.create({
+      data: { photoId: photo.id, tagId: tag.id },
+    });
 
     await prisma.photo.delete({ where: { id: photo.id } });
 
@@ -357,7 +431,10 @@ describe("unique photograph identity", () => {
   it("rejects a second photograph with the same checksum", async () => {
     await makePhoto({ checksumSha256: "same-checksum" });
 
-    await expectRejected(makePhoto({ checksumSha256: "same-checksum" }), UNIQUE);
+    await expectRejected(
+      makePhoto({ checksumSha256: "same-checksum" }),
+      UNIQUE,
+    );
   });
 
   it("rejects a second photograph stored under the same original key", async () => {
@@ -373,9 +450,14 @@ describe("unique photograph identity", () => {
 
 describe("categories", () => {
   it("links a gallery to a category and loads it", async () => {
-    const category = await prisma.category.create({ data: { name: "Portraits", slug: "portraits" } });
+    const category = await prisma.category.create({
+      data: { name: "Portraits", slug: "portraits" },
+    });
     const gallery = await makeGallery();
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { categoryId: category.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { categoryId: category.id },
+    });
 
     const loaded = await prisma.gallery.findUniqueOrThrow({
       where: { id: gallery.id },
@@ -385,22 +467,41 @@ describe("categories", () => {
   });
 
   it("blocks deleting a category that galleries use, then allows it once they are reassigned", async () => {
-    const category = await prisma.category.create({ data: { name: "Events", slug: "events" } });
+    const category = await prisma.category.create({
+      data: { name: "Events", slug: "events" },
+    });
     const gallery = await makeGallery();
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { categoryId: category.id } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { categoryId: category.id },
+    });
 
-    await expectRejected(prisma.category.delete({ where: { id: category.id } }), FOREIGN_KEY);
+    await expectRejected(
+      prisma.category.delete({ where: { id: category.id } }),
+      FOREIGN_KEY,
+    );
 
-    await prisma.gallery.update({ where: { id: gallery.id }, data: { categoryId: null } });
+    await prisma.gallery.update({
+      where: { id: gallery.id },
+      data: { categoryId: null },
+    });
     await prisma.category.delete({ where: { id: category.id } });
     expect(await prisma.category.count()).toBe(0);
   });
 
   it("deletes an unused category and rejects duplicate names and slugs", async () => {
-    await prisma.category.create({ data: { name: "Maternity", slug: "maternity" } });
+    await prisma.category.create({
+      data: { name: "Maternity", slug: "maternity" },
+    });
 
-    await expectRejected(prisma.category.create({ data: { name: "Maternity", slug: "other" } }), UNIQUE);
-    await expectRejected(prisma.category.create({ data: { name: "Other", slug: "maternity" } }), UNIQUE);
+    await expectRejected(
+      prisma.category.create({ data: { name: "Maternity", slug: "other" } }),
+      UNIQUE,
+    );
+    await expectRejected(
+      prisma.category.create({ data: { name: "Other", slug: "maternity" } }),
+      UNIQUE,
+    );
   });
 });
 
@@ -411,7 +512,11 @@ describe("categories", () => {
 describe("derivatives", () => {
   async function makeDerivative(
     photoId: string,
-    overrides: { storageKey?: string; variant?: "THUMBNAIL" | "DISPLAY"; format?: "WEBP" | "AVIF" } = {},
+    overrides: {
+      storageKey?: string;
+      variant?: "THUMBNAIL" | "DISPLAY";
+      format?: "WEBP" | "AVIF";
+    } = {},
   ) {
     const n = ++counter;
     return prisma.photoDerivative.create({
@@ -433,7 +538,10 @@ describe("derivatives", () => {
     await makeDerivative(photo.id, { variant: "THUMBNAIL", format: "AVIF" });
     await makeDerivative(photo.id, { variant: "DISPLAY", format: "WEBP" });
 
-    await expectRejected(makeDerivative(photo.id, { variant: "THUMBNAIL", format: "WEBP" }), UNIQUE);
+    await expectRejected(
+      makeDerivative(photo.id, { variant: "THUMBNAIL", format: "WEBP" }),
+      UNIQUE,
+    );
     expect(await prisma.photoDerivative.count()).toBe(3);
   });
 
@@ -442,7 +550,10 @@ describe("derivatives", () => {
     const second = await makePhoto();
     await makeDerivative(first.id, { storageKey: "shared-key" });
 
-    await expectRejected(makeDerivative(second.id, { storageKey: "shared-key" }), UNIQUE);
+    await expectRejected(
+      makeDerivative(second.id, { storageKey: "shared-key" }),
+      UNIQUE,
+    );
   });
 
   it("deletes derivatives with their photograph", async () => {
@@ -464,7 +575,9 @@ describe("derivatives", () => {
       data: { watermarkProfile: "text-v2", sizeBytes: 22_000n },
     });
 
-    expect(regenerated.updatedAt.getTime()).toBeGreaterThan(derivative.updatedAt.getTime());
+    expect(regenerated.updatedAt.getTime()).toBeGreaterThan(
+      derivative.updatedAt.getTime(),
+    );
     expect(regenerated.watermarkProfile).toBe("text-v2");
   });
 });
@@ -478,7 +591,10 @@ describe("publication CHECK constraints", () => {
     const gallery = await makeGallery();
 
     await expectRejected(
-      prisma.gallery.update({ where: { id: gallery.id }, data: { status: "PUBLISHED" } }),
+      prisma.gallery.update({
+        where: { id: gallery.id },
+        data: { status: "PUBLISHED" },
+      }),
       checkViolation("galleries_published_requires_published_at"),
     );
     const published = await prisma.gallery.update({
@@ -492,7 +608,10 @@ describe("publication CHECK constraints", () => {
     const photo = await makePhoto({ processingStatus: "READY" });
 
     await expectRejected(
-      prisma.photo.update({ where: { id: photo.id }, data: { status: "PUBLISHED" } }),
+      prisma.photo.update({
+        where: { id: photo.id },
+        data: { status: "PUBLISHED" },
+      }),
       checkViolation("photos_published_requires_published_at"),
     );
   });
@@ -513,7 +632,10 @@ describe("publication CHECK constraints", () => {
     const photo = await makePhoto();
 
     await expectRejected(
-      prisma.photo.update({ where: { id: photo.id }, data: { status: "ARCHIVED" } }),
+      prisma.photo.update({
+        where: { id: photo.id },
+        data: { status: "ARCHIVED" },
+      }),
       checkViolation("photos_archived_requires_archived_at"),
     );
   });
@@ -526,8 +648,14 @@ describe("publication CHECK constraints", () => {
     });
 
     await expectRejected(
-      prisma.photo.update({ where: { id: photo.id }, data: { processingStatus: "PROCESSING" } }),
-      checkViolation("photos_published_requires_ready"),
+      prisma.photo.update({
+        where: { id: photo.id },
+        data: {
+          processingStatus: "PROCESSING",
+          processingLeaseId: randomUUID(),
+        },
+      }),
+      /photos_published_requires_ready/,
     );
   });
 });
@@ -539,11 +667,19 @@ describe("publication CHECK constraints", () => {
 describe("publication rules applied to the database", () => {
   const NOW = new Date("2026-12-05T10:00:00.000Z");
 
-  async function applyPhotoTransition(photoId: string, target: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
-    const current = await prisma.photo.findUniqueOrThrow({ where: { id: photoId } });
+  async function applyPhotoTransition(
+    photoId: string,
+    target: "DRAFT" | "PUBLISHED" | "ARCHIVED",
+  ) {
+    const current = await prisma.photo.findUniqueOrThrow({
+      where: { id: photoId },
+    });
     const result = transitionPhotoStatus(current, target, NOW);
     if (!result.ok) throw new Error(`rules refused: ${result.code}`);
-    return prisma.photo.update({ where: { id: photoId }, data: result.changes });
+    return prisma.photo.update({
+      where: { id: photoId },
+      data: result.changes,
+    });
   }
 
   it("publish, archive, restore and return to draft are all accepted by the database", async () => {
@@ -558,57 +694,104 @@ describe("publication rules applied to the database", () => {
     expect(archived.publishedAt?.toISOString()).toBe(NOW.toISOString());
     expect(archived.archivedAt).not.toBeNull();
 
-    const restoreResult = restoreArchivedPhoto(archived, new Date("2026-12-06T00:00:00.000Z"));
+    const restoreResult = restoreArchivedPhoto(
+      archived,
+      new Date("2026-12-06T00:00:00.000Z"),
+    );
     if (!restoreResult.ok) throw new Error("restore refused");
-    const restored = await prisma.photo.update({ where: { id: photo.id }, data: restoreResult.changes });
+    const restored = await prisma.photo.update({
+      where: { id: photo.id },
+      data: restoreResult.changes,
+    });
     expect(restored).toMatchObject({ status: "PUBLISHED", archivedAt: null });
     expect(restored.publishedAt?.toISOString()).toBe(NOW.toISOString());
 
     const draft = await applyPhotoTransition(photo.id, "DRAFT");
-    expect(draft).toMatchObject({ status: "DRAFT", publishedAt: null, archivedAt: null });
+    expect(draft).toMatchObject({
+      status: "DRAFT",
+      publishedAt: null,
+      archivedAt: null,
+    });
   });
 
   it("the rules refuse to publish exactly what the database would refuse", async () => {
-    const photo = await makePhoto({ processingStatus: "PROCESSING" });
-    const current = await prisma.photo.findUniqueOrThrow({ where: { id: photo.id } });
+    const photo = await makePhoto({
+      processingStatus: "PROCESSING",
+      processingLeaseId: randomUUID(),
+    });
+    const current = await prisma.photo.findUniqueOrThrow({
+      where: { id: photo.id },
+    });
 
     expect(transitionPhotoStatus(current, "PUBLISHED", NOW)).toMatchObject({
       ok: false,
       code: "PHOTO_NOT_READY",
     });
     await expectRejected(
-      prisma.photo.update({ where: { id: photo.id }, data: { status: "PUBLISHED", publishedAt: NOW } }),
-      checkViolation("photos_published_requires_ready"),
+      prisma.photo.update({
+        where: { id: photo.id },
+        data: { status: "PUBLISHED", publishedAt: NOW },
+      }),
+      /photos_published_requires_ready/,
     );
   });
 
   it("the processing guard refuses exactly what the database would refuse", async () => {
-    const photo = await makePhoto({ status: "PUBLISHED", processingStatus: "READY", publishedAt: NOW });
+    const photo = await makePhoto({
+      status: "PUBLISHED",
+      processingStatus: "READY",
+      publishedAt: NOW,
+    });
 
-    expect(checkProcessingStatusChange({ status: "PUBLISHED" }, "PROCESSING")).toMatchObject({
+    expect(
+      checkProcessingStatusChange({ status: "PUBLISHED" }, "PROCESSING"),
+    ).toMatchObject({
       ok: false,
       code: "PUBLISHED_PHOTO_MUST_STAY_READY",
     });
     await expectRejected(
-      prisma.photo.update({ where: { id: photo.id }, data: { processingStatus: "PROCESSING" } }),
-      checkViolation("photos_published_requires_ready"),
+      prisma.photo.update({
+        where: { id: photo.id },
+        data: {
+          processingStatus: "PROCESSING",
+          processingLeaseId: randomUUID(),
+        },
+      }),
+      /photos_published_requires_ready/,
     );
   });
 
   it("gallery transitions are accepted, and archiving a gallery leaves its photographs alone", async () => {
     const gallery = await makeGallery();
-    const photo = await makePhoto({ status: "PUBLISHED", processingStatus: "READY", publishedAt: NOW });
+    const photo = await makePhoto({
+      status: "PUBLISHED",
+      processingStatus: "READY",
+      publishedAt: NOW,
+    });
     await addToGallery(gallery.id, photo.id);
 
-    for (const target of ["PUBLISHED", "ARCHIVED", "PUBLISHED", "DRAFT"] as const) {
-      const current = await prisma.gallery.findUniqueOrThrow({ where: { id: gallery.id } });
+    for (const target of [
+      "PUBLISHED",
+      "ARCHIVED",
+      "PUBLISHED",
+      "DRAFT",
+    ] as const) {
+      const current = await prisma.gallery.findUniqueOrThrow({
+        where: { id: gallery.id },
+      });
       const result = transitionGalleryStatus(current, target, NOW);
       if (!result.ok) throw new Error("rules refused");
-      const updated = await prisma.gallery.update({ where: { id: gallery.id }, data: result.changes });
+      const updated = await prisma.gallery.update({
+        where: { id: gallery.id },
+        data: result.changes,
+      });
       expect(updated.status).toBe(target);
     }
 
-    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photo.id } })).status).toBe("PUBLISHED");
+    expect(
+      (await prisma.photo.findUniqueOrThrow({ where: { id: photo.id } }))
+        .status,
+    ).toBe("PUBLISHED");
   });
 });
 
@@ -628,7 +811,9 @@ describe("gallery creation (informational)", () => {
     } catch (error) {
       outcome = `this engine needs the id supplied (${describeError(error).trim().slice(0, 60)})`;
     }
-    console.info(`[info] Creating a gallery without an id: ${outcome}. The application always supplies one.`);
+    console.info(
+      `[info] Creating a gallery without an id: ${outcome}. The application always supplies one.`,
+    );
     expect(outcome).toBeTruthy();
   });
 });
